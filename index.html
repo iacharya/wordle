@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Wordle - FreePlay</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;
+  background:#121213;color:#fff;
+  display:flex;flex-direction:column;align-items:center;
+  height:100vh;
+}
+header{
+  width:100%;max-width:500px;text-align:center;
+  padding:8px 0;border-bottom:1px solid #3a3a3c;
+}
+header h1{font-size:1.4rem;font-weight:800;letter-spacing:0.15em}
+header .sub{font-size:0.6rem;color:#565656;letter-spacing:0.1em;text-transform:uppercase;margin-top:2px}
+
+.game{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:space-between;
+  width:100%;max-width:500px;padding:8px;
+}
+
+/* BOARD */
+.board{
+  display:grid;grid-template-rows:repeat(6,1fr);gap:5px;
+  width:100%;max-width:330px;flex-shrink:0;
+}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.tile{
+  aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  font-size:clamp(1.4rem,6vw,2rem);font-weight:800;text-transform:uppercase;
+  border:2px solid #3a3a3c;background:transparent;
+  transition:transform 0.1s;
+}
+.tile.filled{border-color:#565656;animation:pop 0.1s}
+.tile.correct{background:#538d4e;border-color:#538d4e;color:#fff}
+.tile.present{background:#b59f3b;border-color:#b59f3b;color:#fff}
+.tile.absent{background:#3a3a3c;border-color:#3a3a3c;color:#fff}
+.tile.reveal{animation:flip 0.5s ease forwards}
+
+@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes flip{
+  0%{transform:rotateX(0)}
+  50%{transform:rotateX(90deg)}
+  100%{transform:rotateX(0)}
+}
+
+/* KEYBOARD */
+.keyboard{width:100%;max-width:500px;padding:0 4px 6px}
+.kb-row{display:flex;justify-content:center;gap:4px;margin-bottom:4px}
+.key{
+  font-family:inherit;font-size:clamp(0.7rem,3vw,0.95rem);font-weight:700;
+  padding:0;height:50px;min-width:28px;flex:1;max-width:44px;
+  border:none;border-radius:4px;cursor:pointer;
+  background:#818384;color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  text-transform:uppercase;
+  transition:background 0.1s;
+}
+.key.wide{min-width:50px;max-width:66px;font-size:clamp(0.6rem,2.5vw,0.75rem)}
+.key.correct{background:#538d4e}
+.key.present{background:#b59f3b}
+.key.absent{background:#3a3a3c}
+.key:active{opacity:0.7}
+
+/* TOAST */
+.toast{
+  position:fixed;top:60px;left:50%;transform:translateX(-50%);
+  background:#fff;color:#121213;padding:10px 20px;border-radius:6px;
+  font-size:0.85rem;font-weight:700;z-index:10;
+  opacity:0;transition:opacity 0.3s;pointer-events:none;
+}
+.toast.show{opacity:1}
+
+/* WIN/LOSE OVERLAY */
+.overlay{
+  position:fixed;top:0;left:0;right:0;bottom:0;
+  background:rgba(18,18,19,0.9);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:12px;z-index:20;visibility:hidden;opacity:0;
+  transition:opacity 0.3s;
+}
+.overlay.show{visibility:visible;opacity:1}
+.overlay h2{font-size:1.6rem;font-weight:800}
+.overlay p{color:#818384;font-size:0.95rem}
+.overlay .word{color:#538d4e;font-size:1.2rem;font-weight:800;text-transform:uppercase;letter-spacing:0.1em}
+.overlay button{
+  font-family:inherit;padding:12px 30px;border:none;border-radius:30px;
+  background:#538d4e;color:#fff;font-size:1rem;font-weight:700;cursor:pointer;
+  margin-top:8px;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>WORDLE</h1>
+  <div class="sub">FreePlay · No Ads</div>
+</header>
+
+<div class="game">
+  <div class="board" id="board"></div>
+  <div class="keyboard" id="keyboard"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="overlay">
+  <h2 id="ovTitle"></h2>
+  <p id="ovMsg"></p>
+  <div class="word" id="ovWord"></div>
+  <button id="ovBtn">Play Again</button>
+</div>
+
+<script>
+(function(){
+  /* WORD LIST - common 5-letter words */
+  var WORDS=["about","above","abuse","actor","acute","admit","adopt","adult","after","again","agent","agree","ahead","alarm","album","alert","alien","align","alive","alley","allow","alone","along","alter","among","anger","angle","angry","anime","ankle","apart","apple","apply","arena","argue","arise","array","aside","asset","audio","avoid","awful","bacon","badge","badly","baker","basic","basis","beach","began","begin","being","below","bench","billy","birth","black","blade","blame","bland","blank","blast","blaze","bleed","blend","bless","blind","block","blood","bloom","blown","board","bonus","boost","booth","bound","brain","brand","brave","bread","break","breed","brick","bride","brief","bring","broad","broke","brown","brush","build","bunch","burst","buyer","cabin","cable","camel","candy","cards","cargo","carry","catch","cause","chain","chair","charm","chart","chase","cheap","check","cheek","chess","chest","chief","child","china","chunk","claim","class","clean","clear","climb","cling","clock","clone","close","cloud","coach","coast","color","comet","comic","coral","could","count","court","cover","crack","craft","crane","crash","crazy","cream","crime","cross","crowd","crown","cruel","crush","curve","cycle","daily","dance","dated","dealt","death","debug","debut","delay","delta","dense","depth","derby","devil","diary","dirty","doing","donor","doubt","dough","draft","drain","drama","drank","drawn","dream","dress","drift","drill","drink","drive","drone","drops","drove","drunk","dryer","dummy","dusty","dying","eager","eagle","early","earth","eight","elder","elect","elite","email","ember","empty","ended","enemy","enjoy","enter","entry","equal","error","essay","event","every","exact","exile","exist","extra","fable","faced","facet","faith","false","fancy","fatal","fault","feast","fence","ferry","fewer","fiber","field","fifth","fifty","fight","final","first","fixed","flame","flash","fleet","flesh","float","flood","floor","flora","floss","flour","fluid","flute","focal","focus","force","forge","forth","forty","forum","found","fox","frame","frank","fraud","fresh","front","frost","froze","fruit","fully","fungi","funny","gauge","genre","ghost","giant","given","glass","gleam","glide","globe","gloom","glory","gloss","glove","going","grace","grade","grain","grand","grant","graph","grasp","grass","grave","great","green","greet","grief","grill","grind","grip","gross","group","grove","grown","guard","guess","guest","guide","guild","guilt","shout","shrub","trait","happy","harsh","haven","heart","heavy","hedge","hence","herbs","hobby","honor","horse","hotel","house","human","humor","hurry","ideal","image","imply","inbox","index","indie","inner","input","irony","ivory","jewel","joint","joker","judge","juice","jumbo","keeps","knack","kneel","knelt","knife","knock","known","label","labor","large","laser","later","laugh","layer","learn","lease","leave","legal","lemon","level","light","limit","linen","liner","lives","local","logic","loose","lover","lower","loyal","lucky","lunar","lunch","lying","magic","major","maker","manor","maple","march","match","maybe","mayor","media","mercy","merge","merit","metal","meter","might","minor","minus","mixed","model","money","month","moral","mount","mouse","mouth","moved","movie","music","naked","nerve","never","newly","night","noble","noise","north","noted","novel","nurse","occur","ocean","offer","often","olive","onset","opera","orbit","order","organ","other","outer","outdo","ovary","owned","owner","oxide","ozone","paint","panel","panic","paper","party","paste","patch","pause","peace","peach","pearl","penny","phase","phone","photo","piano","piece","pilot","pinch","pitch","pixel","pizza","place","plain","plane","plant","plate","plaza","plead","pluck","plumb","plume","plump","plunge","plus","point","polar","porch","poser","pouch","pound","power","press","price","pride","prime","prince","print","prior","prize","probe","prone","proof","proud","prove","psalm","pulse","pupil","purse","queen","query","quest","quick","quiet","quota","quote","radar","radio","raise","rally","ranch","range","rapid","ratio","reach","ready","realm","rebel","refer","reign","relax","relay","renal","renew","reply","rider","ridge","rifle","right","rigid","risky","rival","river","robin","robot","rocky","rogue","roman","rough","round","route","royal","rugby","ruins","ruler","rural","sadly","saint","salad","sauce","saved","scale","scare","scene","scope","score","sense","serve","setup","seven","shade","shake","shall","shame","shape","share","shark","sharp","shave","sheep","sheer","shelf","shell","shift","shine","shirt","shock","shoot","shore","short","sight","sigma","silly","since","sixth","sixty","sized","skill","skull","slate","sleep","slice","slide","slope","small","smart","smell","smile","smoke","snake","solar","solid","solve","sorry","sound","south","space","spare","spark","speak","speed","spend","spent","spice","spine","spite","split","spoke","spoon","sport","spray","squad","stack","staff","stage","stain","stake","stall","stamp","stand","stark","start","state","stays","steal","steam","steel","steep","steer","stern","stick","stiff","still","stock","stole","stone","stood","store","storm","story","stout","stove","strap","straw","strip","stuck","study","stuff","style","sugar","suite","sunny","super","surge","swamp","swarm","swear","sweat","sweep","sweet","swept","swift","swing","sword","swore","sworn","syrup","table","taken","taste","teach","teeth","tempo","tends","tense","terms","theft","theme","there","thick","thing","think","third","those","three","threw","throw","thumb","tidal","tight","timer","tired","title","today","token","tooth","topic","total","touch","tough","towel","tower","toxic","trace","track","trade","trail","train","trans","trash","treat","trend","trial","tribe","trick","tried","truly","trump","trunk","trust","truth","tumor","tuner","twist","tying","ultra","uncle","under","union","unity","until","upper","upset","urban","usage","usual","utter","valid","value","valve","vault","venue","verse","vigor","vinyl","viral","virus","visit","vital","vivid","vocal","vodka","voice","voter","wages","waste","watch","water","weary","weave","wedge","weigh","weird","wheat","wheel","where","which","while","white","whole","whose","wider","widow","width","wired","witch","woman","women","world","worry","worse","worst","worth","would","wound","wrath","wrist","wrote","yacht","yield","young","youth","zebra"];
+
+  /* Pick word based on day (changes daily) */
+  function getWord(){
+    var now=new Date();
+    var start=new Date(2025,0,1);
+    var day=Math.floor((now-start)/(1000*60*60*24));
+    return WORDS[day%WORDS.length];
+  }
+
+  var answer=getWord();
+  var currentRow=0,currentCol=0,gameOver=false;
+  var board=[],keyStates={};
+
+  /* BUILD BOARD */
+  var boardEl=document.getElementById('board');
+  var r,c,row,tile;
+  for(r=0;r<6;r++){
+    row=document.createElement('div');
+    row.className='row';
+    board[r]=[];
+    for(c=0;c<5;c++){
+      tile=document.createElement('div');
+      tile.className='tile';
+      row.appendChild(tile);
+      board[r][c]={el:tile,letter:'',state:''};
+    }
+    boardEl.appendChild(row);
+  }
+
+  /* BUILD KEYBOARD */
+  var kbEl=document.getElementById('keyboard');
+  var rows=[
+    ['q','w','e','r','t','y','u','i','o','p'],
+    ['a','s','d','f','g','h','j','k','l'],
+    ['Enter','z','x','c','v','b','n','m','⌫']
+  ];
+  var keyEls={};
+  var ri,ki,krow,key;
+  for(ri=0;ri<rows.length;ri++){
+    krow=document.createElement('div');
+    krow.className='kb-row';
+    for(ki=0;ki<rows[ri].length;ki++){
+      key=document.createElement('button');
+      key.className='key';
+      var k=rows[ri][ki];
+      key.textContent=k;
+      key.setAttribute('data-key',k);
+      if(k==='Enter'||k==='⌫')key.className+=' wide';
+      key.addEventListener('click',(function(kk){return function(){handleKey(kk);};})(k));
+      krow.appendChild(key);
+      keyEls[k]=key;
+    }
+    kbEl.appendChild(krow);
+  }
+
+  /* TOAST */
+  var toastEl=document.getElementById('toast');
+  var toastTimer=null;
+  function showToast(msg){
+    toastEl.textContent=msg;
+    toastEl.className='toast show';
+    if(toastTimer)clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){toastEl.className='toast';},1500);
+  }
+
+  /* HANDLE INPUT */
+  function handleKey(k){
+    if(gameOver)return;
+    if(k==='⌫'){
+      if(currentCol>0){
+        currentCol--;
+        board[currentRow][currentCol].el.textContent='';
+        board[currentRow][currentCol].el.className='tile';
+        board[currentRow][currentCol].letter='';
+      }
+      return;
+    }
+    if(k==='Enter'){
+      if(currentCol<5){showToast('Not enough letters');return;}
+      var guess='';
+      for(var i=0;i<5;i++)guess+=board[currentRow][i].letter;
+
+      /* Check if valid word */
+      if(WORDS.indexOf(guess)===-1){showToast('Not in word list');return;}
+
+      /* Evaluate */
+      revealRow(currentRow,guess);
+      return;
+    }
+    /* Letter */
+    if(currentCol<5){
+      board[currentRow][currentCol].letter=k;
+      board[currentRow][currentCol].el.textContent=k;
+      board[currentRow][currentCol].el.className='tile filled';
+      currentCol++;
+    }
+  }
+
+  function revealRow(row,guess){
+    var states=[];
+    var ansArr=answer.split('');
+    var guessArr=guess.split('');
+    var i;
+
+    /* First pass: correct */
+    for(i=0;i<5;i++){
+      if(guessArr[i]===ansArr[i]){
+        states[i]='correct';
+        ansArr[i]='_';
+        guessArr[i]='*';
+      }else{
+        states[i]='';
+      }
+    }
+    /* Second pass: present */
+    for(i=0;i<5;i++){
+      if(states[i]!==''){continue;}
+      var idx=ansArr.indexOf(guessArr[i]);
+      if(idx!==-1){
+        states[i]='present';
+        ansArr[idx]='_';
+      }else{
+        states[i]='absent';
+      }
+    }
+
+    /* Animate reveals */
+    for(i=0;i<5;i++){
+      (function(ii,st){
+        setTimeout(function(){
+          var t=board[row][ii].el;
+          t.className='tile reveal '+st;
+          t.style.animationDelay='0s';
+
+          /* Update keyboard */
+          var letter=board[row][ii].letter;
+          var prev=keyStates[letter]||'';
+          if(st==='correct'){
+            keyStates[letter]='correct';
+          }else if(st==='present'&&prev!=='correct'){
+            keyStates[letter]='present';
+          }else if(st==='absent'&&prev===''){
+            keyStates[letter]='absent';
+          }
+          if(keyEls[letter])keyEls[letter].className='key '+keyStates[letter];
+        },ii*300);
+      })(i,states[i]);
+    }
+
+    setTimeout(function(){
+      /* Check win */
+      if(guess===answer){
+        gameOver=true;
+        var msgs=['Genius!','Magnificent!','Impressive!','Splendid!','Great!','Phew!'];
+        showEndScreen(msgs[row]||'You won!','You got it in '+(row+1)+' tries!');
+        return;
+      }
+      currentRow++;
+      currentCol=0;
+      if(currentRow>=6){
+        gameOver=true;
+        showEndScreen('Game Over','Better luck next time!');
+      }
+    },5*300+200);
+  }
+
+  function showEndScreen(title,msg){
+    setTimeout(function(){
+      document.getElementById('ovTitle').textContent=title;
+      document.getElementById('ovMsg').textContent=msg;
+      document.getElementById('ovWord').textContent=answer;
+      document.getElementById('overlay').className='overlay show';
+    },400);
+  }
+
+  document.getElementById('ovBtn').addEventListener('click',function(){
+    /* Reset game with random word */
+    answer=WORDS[Math.floor(Math.random()*WORDS.length)];
+    currentRow=0;currentCol=0;gameOver=false;keyStates={};
+    var r,c;
+    for(r=0;r<6;r++)for(c=0;c<5;c++){
+      board[r][c].el.className='tile';
+      board[r][c].el.textContent='';
+      board[r][c].letter='';
+    }
+    var k;for(k in keyEls)keyEls[k].className=k==='Enter'||k==='⌫'?'key wide':'key';
+    document.getElementById('overlay').className='overlay';
+  });
+
+  /* Physical keyboard */
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Enter')handleKey('Enter');
+    else if(e.key==='Backspace')handleKey('⌫');
+    else if(e.key.length===1&&e.key.match(/[a-z]/i))handleKey(e.key.toLowerCase());
+  });
+})();
+</script>
+</body>
+</html>
